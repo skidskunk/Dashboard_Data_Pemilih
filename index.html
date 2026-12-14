@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Pemutakhiran Data Pemilih Provinsi Sulawesi Barat</title>
+
+  <!-- Google Fonts: Inter & Poppins -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&display=swap"
+    rel="stylesheet" />
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+
+  <!-- Stylesheet -->
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+  <!-- Header -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="header-brand">
+        <div class="logo-wrap" id="headerLogoWrap">
+          <img src="icon/logo-kpu.png" alt="Logo KPU" class="header-logo"
+            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+          <div class="logo-placeholder" style="display: none;">LOGO KPU</div>
+        </div>
+        <div class="header-titles">
+          <span class="header-subtitle">KOMISI PEMILIHAN UMUM</span>
+          <h1 class="header-title">DASHBOARD PEMUTAKHIRAN DATA PEMILIH PROVINSI SULAWESI BARAT</h1>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="control-group">
+          <label for="periodSelect" class="control-label">PERIODE PEMUTAKHIRAN</label>
+          <select id="periodSelect" class="period-select" aria-label="Periode Pemutakhiran">
+            <option value="">Memuat periode...</option>
+          </select>
+        </div>
+
+        <div class="control-actions">
+          <button id="refreshBtn" class="btn-refresh" type="button">
+            <span class="btn-icon" aria-hidden="true">&#8635;</span>
+            <span>Refresh Data</span>
+          </button>
+          <div class="last-updated" id="lastUpdatedText">Terakhir update: -</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="dashboard-main">
+    <!-- Error / Fallback Banner -->
+    <div id="errorBanner" class="error-banner hidden" role="alert">
+      <div class="error-banner-content">
+        <span class="error-icon" aria-hidden="true">&#9888;</span>
+        <div>
+          <strong id="errorBannerTitle">Gagal memuat data dari Spreadsheet</strong>
+          <span id="errorBannerSub" class="error-sub">Menampilkan data contoh offline (data_contoh.json) agar dashboard
+            tetap dapat digunakan.</span>
+        </div>
+      </div>
+      <button id="retryBtn" class="btn-retry" type="button">Coba Lagi</button>
+    </div>
+
+    <!-- Loading Overlay / Skeleton -->
+    <div id="loadingOverlay" class="loading-overlay">
+      <div class="spinner-box">
+        <div class="spinner"></div>
+        <p>Memuat data pemilih Provinsi Sulawesi Barat...</p>
+      </div>
+    </div>
+
+    <!-- BARIS 1: PETA (65%) + CARD SAMPING (35%) -->
+    <section class="row-1" aria-label="Peta dan Ringkasan Pemilih Provinsi">
+      <!-- Kiri: Peta Interaktif -->
+      <article class="card card-map">
+        <div class="card-watermark">
+          <img src="icon/logo-kpu.png" alt="Logo KPU"
+            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+          <div class="watermark-placeholder" style="display: none;">LOGO KPU</div>
+        </div>
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Sebaran Pemilih Per Kabupaten</h2>
+            <p class="card-desc">Klik pin kabupaten untuk melihat rincian L/P, atau klik nama kabupaten di panel kanan.
+            </p>
+          </div>
+          <div class="map-legend">
+            <span class="legend-item"><span class="dot dot-male"></span> L &gt; P</span>
+            <span class="legend-item"><span class="dot dot-female"></span> P &gt; L</span>
+            <span class="legend-item legend-size">Ukuran pin proporsional total pemilih</span>
+          </div>
+        </div>
+        <div id="map" class="map-container"></div>
+      </article>
+
+      <!-- Kanan: Card Total Pemilih Provinsi -->
+      <article class="card card-summary">
+        <div class="card-watermark">
+          <img src="icon/logo-kpu.png" alt="Logo KPU"
+            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+          <div class="watermark-placeholder" style="display: none;">LOGO KPU</div>
+        </div>
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Total Pemilih Provinsi</h2>
+            <p class="card-desc" id="summaryPeriodLabel">Periode terpilih</p>
+          </div>
+        </div>
+
+        <div class="prov-total-box">
+          <div class="prov-total-number" id="provTotalNumber">0</div>
+          <div class="prov-diff" id="provDiffBadge">-</div>
+        </div>
+
+        <!-- Gender Cards -->
+        <div class="gender-grid">
+          <div class="gender-card gender-male">
+            <div class="gender-top">
+              <span class="gender-label">Laki-laki (L)</span>
+              <span class="gender-pct" id="provMalePct">0%</span>
+            </div>
+            <div class="gender-val" id="provMaleVal">0</div>
+            <div class="progress-track">
+              <div class="progress-fill progress-male" id="provMaleBar" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="gender-card gender-female">
+            <div class="gender-top">
+              <span class="gender-label">Perempuan (P)</span>
+              <span class="gender-pct" id="provFemalePct">0%</span>
+            </div>
+            <div class="gender-val" id="provFemaleVal">0</div>
+            <div class="progress-track">
+              <div class="progress-fill progress-female" id="provFemaleBar" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Wilayah Admin Provinsi -->
+        <div class="admin-stats">
+          <div class="admin-stat-item">
+            <span class="admin-stat-label">Total Kecamatan</span>
+            <strong class="admin-stat-val" id="provTotalKec">0</strong>
+          </div>
+          <div class="admin-stat-item">
+            <span class="admin-stat-label">Total Kelurahan/Desa</span>
+            <strong class="admin-stat-val" id="provTotalKel">0</strong>
+          </div>
+        </div>
+
+        <!-- Daftar Mini 6 Kabupaten -->
+        <div class="mini-list-wrap">
+          <h3 class="mini-list-title">Rekapitulasi 6 Kabupaten (Klik untuk fokus peta)</h3>
+          <ul class="mini-kab-list" id="miniKabList"></ul>
+        </div>
+      </article>
+    </section>
+
+    <!-- BARIS 2: GRAFIK DINAMIKA SEMUA PERIODE -->
+    <section class="row-2" aria-label="Grafik Dinamika Pemilih Semua Periode">
+      <article class="card card-dynamics">
+        <div class="card-watermark">
+          <img src="icon/logo-kpu.png" alt="Logo KPU"
+            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+          <div class="watermark-placeholder" style="display: none;">LOGO KPU</div>
+        </div>
+
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Dinamika Data Pemilih Semua Periode</h2>
+            <p class="card-desc">Perbandingan tren Provinsi dan 6 Kabupaten di seluruh periode pemutakhiran (klik legend
+              untuk on/off garis).</p>
+          </div>
+        </div>
+
+        <!-- Ringkasan Otomatis -->
+        <div class="dynamics-summary-grid" id="dynamicsSummary">
+          <div class="dyn-sum-card dyn-sum-up">
+            <span class="dyn-sum-label">Kenaikan Terbesar</span>
+            <strong class="dyn-sum-val" id="sumMaxIncrease">-</strong>
+            <span class="dyn-sum-sub" id="sumMaxIncreasePeriod">-</span>
+          </div>
+          <div class="dyn-sum-card dyn-sum-down">
+            <span class="dyn-sum-label">Penurunan Terbesar</span>
+            <strong class="dyn-sum-val" id="sumMaxDecrease">-</strong>
+            <span class="dyn-sum-sub" id="sumMaxDecreasePeriod">-</span>
+          </div>
+          <div class="dyn-sum-card dyn-sum-total">
+            <span class="dyn-sum-label">Total Kenaikan (Periode Pertama ke Terakhir)</span>
+            <strong class="dyn-sum-val" id="sumTotalGrowth">-</strong>
+            <span class="dyn-sum-sub" id="sumTotalGrowthPeriod">-</span>
+          </div>
+        </div>
+
+        <!-- Chart.js Canvas -->
+        <div class="chart-wrapper">
+          <canvas id="dynamicsChart"></canvas>
+        </div>
+
+        <!-- Tabel Dinamika -->
+        <div class="dynamics-table-section">
+          <h3 class="sub-section-title">Tabel Dinamika Pemilih &amp; Selisih Antar Periode</h3>
+          <div class="table-responsive">
+            <table class="data-table dynamics-table" id="dynamicsTable">
+              <thead id="dynamicsTableHead"></thead>
+              <tbody id="dynamicsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- BARIS 3: TABEL DETAIL PERIODE TERPILIH -->
+    <section class="row-3" aria-label="Tabel Detail Pemilih Periode Terpilih">
+      <article class="card card-detail">
+        <div class="card-watermark">
+          <img src="icon/logo-kpu.png" alt="Logo KPU"
+            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+          <div class="watermark-placeholder" style="display: none;">LOGO KPU</div>
+        </div>
+
+        <div class="card-header detail-header">
+          <div>
+            <h2 class="card-title">Tabel Detail Pemilih Per Kabupaten</h2>
+            <p class="card-desc" id="detailPeriodLabel">Data periode terpilih</p>
+          </div>
+
+          <div class="table-toolbar">
+            <input type="search" id="tableSearchInput" class="table-search" placeholder="Cari nama kabupaten..."
+              aria-label="Cari nama kabupaten" />
+            <select id="tableFilterSelect" class="table-filter" aria-label="Filter kabupaten">
+              <option value="ALL">Semua Kabupaten</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="data-table detail-table" id="detailTable">
+            <thead>
+              <tr>
+                <th class="sortable" data-sort="kabupaten">Kabupaten <span class="sort-ind"></span></th>
+                <th class="sortable num" data-sort="jumlah_kec">Kec <span class="sort-ind"></span></th>
+                <th class="sortable num" data-sort="jumlah_kel_desa">Kel/Desa <span class="sort-ind"></span></th>
+                <th class="sortable num" data-sort="L">L <span class="sort-ind"></span></th>
+                <th class="sortable num" data-sort="P">P <span class="sort-ind"></span></th>
+                <th class="sortable num" data-sort="total">Total <span class="sort-ind"></span></th>
+                <th class="sortable num" data-sort="diff">Selisih vs Periode Sebelumnya <span class="sort-ind"></span>
+                </th>
+              </tr>
+            </thead>
+            <tbody id="detailTableBody"></tbody>
+            <tfoot id="detailTableFoot"></tfoot>
+          </table>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <p>Dashboard Pemutakhiran Data Pemilih Provinsi Sulawesi Barat &bull; Sumber Data: Rapat Pleno Rekapitulasi
+      Penetapan Daftar Pemilih KPU Provinsi Sulawesi Barat</p>
+  </footer>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+
+  <!-- App Script -->
+  <script src="app.js"></script>
+</body>
+
+</html>
